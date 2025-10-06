@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit" xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd  http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+ <flow name="post:\vault:application\json:vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="52484824-d1dd-407d-8f5d-0c21088d2632" name="create-vaultFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="get:\uservault\(username):vault-module-config" doc:id="37bd29ea-9824-4534-ae4c-8c9be628125c" >
+		<flow-ref doc:name="Flow Reference" doc:id="54e89f1a-3371-41de-bb68-680dac6deb2c" name="user-vaultFlow"/>
+		<error-handler ref="globalError_Handler" />
+	</flow>
+	<flow name="get:\vault\(vault-id):vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="ace2ee5b-b583-4f37-b1bd-a385ea3ef478" name="view-vaultFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="patch:\vault\(vault-id):application\json:vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="c34d5e02-cd46-412c-ab69-2b5f32f9e847" name="update-vaultFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="delete:\vault\(vault-id):vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="1091b8a6-1589-4dee-989c-b81d038fcdef" name="delete-vaultFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="post:\secrets:application\json:vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="03f39a97-f195-46cf-9c94-da3505037077" name="create-secretsFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="get:\secrets\(vault-id):vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="4a12cc33-0126-490e-8d09-56c21f1ee72d" name="view-secretsFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="patch:\secrets\(vault-id):application\json:vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="e45205d8-563a-4774-ba64-6258bc00b7c1" name="update-secretsFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="delete:\secrets\(vault-id):vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="d12bd12e-47b6-45eb-94d7-6fd7c0dd1297" name="delete-secretsFlow" />
+        <error-handler ref="globalError_Handler" />
+    </flow>
+    <flow name="post:\secrets\(vault-id):application\json:vault-module-config">
+		<flow-ref doc:name="Flow Reference" doc:id="57c75d74-2e0d-481f-8b51-3a3472dbf0b6" name="share-secretsFlow"/>
+		<error-handler ref="globalError_Handler" />
+	</flow>
+	<flow name="post:\vault\assignAccess:application\json:vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="6c1418b7-657b-4080-966a-37fba62d04ba" name="assign_accessFlow"/>
+    </flow>
+	<flow name="post:\vault\accessVault:application\json:vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="37bb2886-e2ef-4274-8e26-414897e62c2b" name="read_accessFlow"/>
+    </flow>
+	<flow name="patch:\vault\accessVault:application\json:vault-module-config">
+        <flow-ref doc:name="Flow Reference" doc:id="3e7a7e2a-5eb3-4792-b9e0-cc435f5d1c70" name="write_accessFlow"/>
+    </flow>
+	<flow name="routerFlow" doc:id="f64e7b77-1d3d-46c0-a680-aeb8735c7e21">
+        <scheduler doc:name="Scheduler executes 5 minutes once" doc:id="7c588007-d0b7-4e72-b1c1-73b63971d4fd">
+            <scheduling-strategy>
+                <fixed-frequency startDelay="5" timeUnit="MINUTES" />
+            </scheduling-strategy>
+        </scheduler>
+        <db:delete doc:name="Delete token when time exceeds 24 hours" doc:id="cff5de4a-bed8-4ce6-97aa-d2a14ca73542" config-ref="Database_Config">
+            <db:sql><![CDATA[DELETE FROM public."token" WHERE created_at < NOW() - INTERVAL '24 hours';]]></db:sql>
+        </db:delete>
+        <db:delete doc:name="access expires in 24 hours" doc:id="15485353-430a-475c-b2d0-ee9d5e5bdfce" config-ref="Database_Config">
+			<db:sql ><![CDATA[DELETE FROM public."access" WHERE created_time < NOW() - INTERVAL '24 hours';]]></db:sql>
+		</db:delete>
+		<logger level="INFO" doc:name="validates the token every 5 minutes" doc:id="87cfeee9-821a-4911-9b98-e1b882c65e90" message="validates the token every 5 minutes" />
+		<error-handler ref="globalError_Handler" />
+    </flow>
+</mule>

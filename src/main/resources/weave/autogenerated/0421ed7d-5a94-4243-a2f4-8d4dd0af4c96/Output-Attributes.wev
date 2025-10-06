@@ -1,0 +1,23 @@
+%dw 2.0
+
+type auto_0421ed7d_5a94_4243_a2f4_8d4dd0af4c96_Output_Attributes = {|
+  clientCertificate?: {|
+    publicKey?: {|  |}, 
+    "type"?: String, 
+    encoded?: Binary
+  |}, 
+  headers: {|  |}, 
+  listenerPath: String, 
+  method: String, 
+  queryParams: {|  |}, 
+  queryString: String, 
+  relativePath: String, 
+  remoteAddress: String, 
+  requestPath: String, 
+  requestUri: String, 
+  scheme: String, 
+  uriParams: {| "vault-id": String |}, 
+  version: String, 
+  localAddress: String
+|}
+

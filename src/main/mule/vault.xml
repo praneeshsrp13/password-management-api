@@ -1,0 +1,892 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:email="http://www.mulesoft.org/schema/mule/email"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd">
+	<email:smtp-config name="Email_SMTP" doc:name="Email SMTP" doc:id="4a5a5e8b-0094-4759-a52f-f780a8568d10" >
+		<email:smtp-connection host="${smtp.host}" user="${smtp.username}" password="${secure::smtp.password}" port="${smtp.port}">
+			<email:properties >
+				<email:property key="mail.smtp.starttls.enable" value="true" />
+			</email:properties>
+		</email:smtp-connection>
+	</email:smtp-config>
+	<sub-flow name="create-vaultFlow" doc:id="db0f14ac-f154-4a12-979c-673a68f294e4">
+		<ee:transform doc:name="Transform Message" doc:id="4b509656-2fb3-4d78-91bc-3cfbec787011" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="var1" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="var2" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+   "id" : "V"++  random()[2 to 5]
+
+}
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="88da3a3d-1b82-4772-9849-76bd5c8ad00b" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<choice doc:name="token validation" doc:id="9b2e5094-a8bc-4328-8e04-6927a1370820" >
+			<when expression="#[!isEmpty(payload)]">
+				<db:insert doc:name="create vault" doc:id="a7144dd9-d3b6-4460-a62f-871d64b727e3" config-ref="Database_Config">
+					<db:sql ><![CDATA[insert into vault(vaultid,vaultname,username)values(:vaultid,:vaultname,:username);]]></db:sql>
+					<db:input-parameters ><![CDATA[#[{
+	vaultid : vars.var2.id,
+	vaultname : vars.var1.vaultname,
+	username: vars.var1.username
+}]]]></db:input-parameters>
+				</db:insert>
+				<logger level="INFO" doc:name="vault created" doc:id="53ac1859-1b7d-475d-809f-37b76148fbcc" message="vault created"/>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="47842b1b-e6b9-42dd-976d-697e9df47936" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "message": "vault created successfully",
+  "vaultid":vars.var2.id
+  } as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+	
+</sub-flow>
+	<sub-flow name="user-vaultFlow" doc:id="8c8c7991-14aa-4491-b7b5-50c494e9879d" >
+		<ee:transform doc:name="Transform Message" doc:id="74cade68-e035-4a66-8389-e1d24cc11873" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="var1" ><![CDATA[ {
+ 	"uri":attributes.uriParams.'username'
+ 	
+ 	}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="48907ca4-04ad-4ca9-a35a-1085f54e5005" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="e6b15bd8-ba2b-4da5-b6ef-203d2efa894b" variableName="check"/>
+		<choice doc:name="token validation" doc:id="33451aa3-02df-4361-9e42-1c19428d4345" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<db:select doc:name="fetch vault" doc:id="5b44715b-03d7-4532-9d29-93271a0403c4" config-ref="Database_Config">
+					<db:sql ><![CDATA[select vaultid, vaultname from vault where "username"=:username;]]></db:sql>
+					<db:input-parameters ><![CDATA[#[{
+	username: vars.var1.uri
+}]]]></db:input-parameters>
+				</db:select>
+				<ee:transform doc:name="Transform Message" doc:id="64aac5d9-4cb8-4f88-a68f-21739c04a6a2" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="var3" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="99f9a499-4f0d-4ee0-be60-8e668a331be5" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="view-vaultFlow" doc:id="23ac0cd7-9cd2-409c-b4af-62161665ae7e">
+		<ee:transform doc:name="Transform Message" doc:id="aff0ec34-db5a-40c6-92e0-962568bbaec6">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="token"><![CDATA[ {
+ 	"uri":attributes.uriParams.'vault-id'
+ 	
+ 	}
+	
+	]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="5e74d66d-b166-48dd-9c77-190dd9d94279" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="205dcb49-da09-4b40-8bbe-07bc866a0dcb" variableName="check"/>
+		<db:select doc:name="Select" doc:id="98c9547b-b3e1-463a-93c4-c1394f1a05c1" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="652c5094-2eca-4bfa-b1a7-490d1d5b5a77" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="vaultid" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.token.uri]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Token validation" doc:id="c933e69f-5dc8-46f3-b3cb-6d9b7f475425" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="edf02da7-9f5d-4647-bf7e-0d42fb27de25">
+					<when expression="#[vars.Cvault==true]">
+						<db:select doc:name="fetch vault" doc:id="b778dbb0-7b09-449c-ad34-bbe6bb327c6c" config-ref="Database_Config">
+			<db:sql><![CDATA[SELECT vaultid, vaultname
+FROM public.vault where "vaultid"=:vaultid;]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	vaultid: vars.token.uri
+}]]]></db:input-parameters>
+		</db:select>
+						<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+					</when>
+					<otherwise >
+						<raise-error doc:name="Raise error when invalid token id" doc:id="1c8437ea-2ecd-4bef-b090-97889349aa52" type="VAULTID:NOTFOUND" description="You don't have access to this vault"/>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="e8134c9e-e082-4251-a63c-8688c7f4933f" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	
+</sub-flow>
+	<sub-flow name="update-vaultFlow" doc:id="c28c502a-d493-4f20-b638-d83bd09297ce">
+		<ee:transform doc:name="Transform Message">
+            <ee:variables>
+				<ee:set-variable variableName="token" ><![CDATA[ {
+ 	"uri":attributes.uriParams.'vault-id'
+ 	
+ 	}
+	]]></ee:set-variable>
+				<ee:set-variable variableName="payload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+            
+</ee:variables>
+        </ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="a8cd6683-5d5c-407d-9f94-a99e5f0dcd1c" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="cd5957d1-f9bf-478b-8b92-14db12561bf2" variableName="check"/>
+		<db:select doc:name="Select" doc:id="7a3d282a-14b4-472c-9125-cf33bf1e3be3" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="fac31fc0-76df-44a1-b634-a8b92478f8a1" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.token.uri]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Token validation" doc:id="4a2f0465-24bd-4948-91ae-281dfddf5433" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="b345a4df-81a0-4b81-866c-e67340d422e6">
+					<when expression="#[vars.Cvault==true]">
+						<db:update doc:name="Update vault" doc:id="a4f2944b-6e44-4183-afa2-4c2f39054bec" config-ref="Database_Config">
+					<db:sql><![CDATA[update vault set "vaultname"=:vaultname where "vaultid"=:vaultid;]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	vaultname:vars.payload.vaultname,
+	vaultid:vars.token.uri
+	
+}]]]></db:input-parameters>
+				</db:update>
+						<logger level="INFO" doc:name="vault updated" doc:id="62c452f5-2b2f-4af8-9404-8d5078f25842" message="vault updated" />
+						<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  message: "vault name updated"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+					</when>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="05bbe1c8-e6d8-4d93-9bd0-c06395dfecf5" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="delete-vaultFlow" doc:id="1cf87877-83f1-4a0a-9a4d-cc31c2c7bf0e">
+		<ee:transform doc:name="Transform Message">
+            <ee:variables>
+				<ee:set-variable variableName="token" ><![CDATA[ {
+ 	"uri":attributes.uriParams.'vault-id'
+ 	
+ 	}
+	]]></ee:set-variable>
+            
+</ee:variables>
+        </ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="d9a5bc7c-c18b-4efd-bf7e-f71962601f67" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="85dba9f0-69cd-42a3-b392-b203e235428e" variableName="check"/>
+		<db:select doc:name="Select" doc:id="b802dd1e-9db7-4848-a68e-7cbf64136c21" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="546c2df4-117a-446d-96b4-dd498e0066ba" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.token.uri]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Token validation" doc:id="71af8d3a-2b42-44e1-abe6-bb0d3bb57dfc" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="b76561f4-4bbe-4c8f-9ddf-2dbad7a4123b">
+					<when expression="#[vars.Cvault==true]">
+						<db:delete doc:name="Delete secret" doc:id="15b8aa68-7132-4332-8ae6-d3fc4a6cd92e" config-ref="Database_Config">
+					<db:sql><![CDATA[delete from secret where "vaultid"=:vaultid;]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	vaultid:vars.token.uri
+}]]]></db:input-parameters>
+				</db:delete>
+						<db:delete doc:name="Delete vault" doc:id="1f22cfd0-43e6-4f04-aeb0-9ae4a6c5ea32" config-ref="Database_Config">
+					<db:sql><![CDATA[delete from vault where "vaultid"=:vaultid;]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	vaultid:vars.token.uri
+}]]]></db:input-parameters>
+				</db:delete>
+						<logger level="INFO" doc:name="Vault deleted" doc:id="b91c4e53-2a89-40df-adea-f5c6d087583d" message="Vault deleted" />
+						<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  message: "vault deleted"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+					</when>
+					<otherwise >
+						<raise-error doc:name="Raise error" doc:id="7ad6530b-87cb-4c4d-9f73-3a13d1c9f64a" type="INVALID:ACCESS" description="Use a valid token, you don't have acces to this vault"/>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="0ee84474-efe7-4937-bdb5-26de554af2f5" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="create-secretsFlow" doc:id="600309de-1480-46ca-89fd-3d6bedb897c2">
+		<ee:transform doc:name="Transform Message" doc:id="770c0259-959e-4b59-88d2-10cf108404b6">
+            <ee:variables>
+				<ee:set-variable variableName="var1" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="base" ><![CDATA[%dw 2.0
+import * from dw::core::Binaries
+output application/json
+---
+{
+	
+"secrets": toBase64(write(payload.secrets,"application/json")) as String
+
+}]]></ee:set-variable>
+            
+</ee:variables>
+        </ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="5365a1d5-c035-4c4e-b3d5-c0677754a3cd" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<choice doc:name="Token validation" doc:id="37b09561-396e-4dfa-97b5-62b7d9abda13" >
+			<when expression="#[!isEmpty(payload)]">
+				<db:insert doc:name="create secrets" doc:id="537b05a0-feb3-4c8a-bcd0-004df3664951" config-ref="Database_Config">
+					<db:sql ><![CDATA[insert into secret(vaultid,category,secrets)values(:vaultid,:category,:secrets);]]></db:sql>
+					<db:input-parameters ><![CDATA[#[{
+	vaultid:vars.var1.vaultid,
+	category:vars.var1.category,
+	secrets:vars.base.secrets
+}]]]></db:input-parameters>
+				</db:insert>
+				<logger level="INFO" doc:name="secrets created" doc:id="8436de1d-c716-4175-a5d4-617c6023eb11" message="secrets created"/>
+				<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  message: "secrets created"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="0b169d3f-04d3-4387-913e-ddcbc5f2d5ae" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="view-secretsFlow" doc:id="f00f1141-507e-4def-b5d2-01d4d081bc3e">
+		<ee:transform doc:name="Transform Message">
+            <ee:variables>
+				<ee:set-variable variableName="token" ><![CDATA[ {
+ 	"uri":attributes.uriParams.'vault-id'
+ 	
+ 	}
+	]]></ee:set-variable>
+            
+</ee:variables>
+        </ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="105b6853-88bd-49b8-8265-ef8471a1094d" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="8e5e7778-0422-4f9e-8cf4-864594b3f9c9" variableName="check"/>
+		<db:select doc:name="Select" doc:id="8331bcdf-e430-420a-add1-eb02add437ba" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="9334f11e-568d-4dce-a84a-43f4d581bfff" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.token.uri]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Token validation" doc:id="7f0be6c7-8f89-46fd-a654-0aa00aea7dc1" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="0c7d87ee-c8ea-443b-be0a-712b140f2311" >
+					<when expression="#[vars.Cvault==true]">
+						<db:select doc:name="view secrets" doc:id="4fba51e3-5b1d-4d99-b07e-57723b3f76f2" config-ref="Database_Config">
+					<db:sql><![CDATA[select vaultid,category,secrets from secret where "vaultid"=:vaultid;]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	vaultid:vars.token.uri
+}]]]></db:input-parameters>
+				</db:select>
+						<ee:transform doc:name="Transform Message" doc:id="612e2326-2f93-44b0-a3af-b776645dad9c">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+import * from dw::core::Binaries
+---
+{
+	
+ "vaultid": payload[0].vaultid,
+ "category":payload[0].category,
+ "secrets": read(fromBase64(payload[0].secrets),'application/json')
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+					</when>
+					<otherwise >
+						<raise-error doc:name="Raise error" doc:id="ca17b4dd-4906-496d-a3dc-f25adf90e506" type="INVALID:ACCESS" description="Use a valid token, you don't have acces to this vault"/>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error" doc:id="e38f7024-c14d-4001-afa6-d7e2f82afdee" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	
+</sub-flow>
+	<sub-flow name="update-secretsFlow" doc:id="a08bdc00-e1d3-4bcf-a8dc-396e894782e4">
+		<ee:transform doc:name="Transform Message">
+            <ee:variables>
+				<ee:set-variable variableName="token" ><![CDATA[ {
+ 	"uri":attributes.uriParams.'vault-id'
+ 	
+ 	}
+	]]></ee:set-variable>
+				<ee:set-variable variableName="payload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="base" ><![CDATA[%dw 2.0
+import * from dw::core::Binaries
+output application/json
+---
+{
+	
+"secrets": toBase64(write(payload.secrets,"application/json")) as String
+
+}]]></ee:set-variable>
+            
+</ee:variables>
+        </ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="caad00cd-6484-40cc-83e2-80178752cf8c" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="8c8cd16d-c4bc-470d-8943-867c3227f916" variableName="check"/>
+		<db:select doc:name="Select" doc:id="15d999e9-d01f-4e93-9ec7-e632107fd8a6" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="2369ade7-c599-4dcb-98df-aa371b995125" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.token.uri]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Token validation" doc:id="66dac7b7-1971-45cc-b7ef-cce78f3b7a23" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="210a7ed9-9f8a-40e4-9fb6-a4fdcee515fd">
+					<when expression="#[vars.Cvault==true]">
+						<db:update doc:name="Update secrets" doc:id="914d152b-ecdd-41ea-a58e-08f4993abd1e" config-ref="Database_Config">
+					<db:sql><![CDATA[update secret set "secrets"=:secrets where "vaultid"=:vaultid and "category"=:category;]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	category:vars.payload.category,
+	secrets:vars.base.secrets,
+	vaultid:vars.token.uri
+}]]]></db:input-parameters>
+				</db:update>
+						<logger level="INFO" doc:name="secrets updated" doc:id="f4b4bbd0-baa0-40f5-80ee-d31bb3afc9f2" message="secrets updated" />
+						<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  message: "secrets updated"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+					</when>
+					<otherwise>
+						<raise-error doc:name="Raise error" doc:id="cfec2715-5056-448c-810e-944a171a8402" type="INVALID:ACCESS" description="Use a valid token, you don't have acces to this vault" />
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="c3eb047c-b61b-49e6-9864-df86e47ff533" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="delete-secretsFlow" doc:id="b362778a-b90a-4fbd-9227-05978e4ad9d5" >
+		<ee:transform doc:name="Transform Message">
+            <ee:variables>
+				<ee:set-variable variableName="token" ><![CDATA[ {
+ 	"uri": attributes.uriParams.'vault-id'
+ 	
+ 	}
+	]]></ee:set-variable>
+            
+</ee:variables>
+        </ee:transform>
+		<db:select doc:name="fetch token from db" doc:id="ae2c7b6e-90b8-46a6-ac70-0461855ceab9" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="456ae4c5-b1f7-49a3-a4f1-2ad5b7118b70" variableName="check"/>
+		<db:select doc:name="Select" doc:id="c6e55dc8-facb-4894-9652-31e814aa0a6a" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="91044815-968c-4731-a4de-d955bc3ea906" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.token.uri]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Token validation" doc:id="0481a823-e09e-4c1d-9cd3-c6ccaf805572" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="7eb51939-e0f4-4b0e-ac4b-8133851728dc">
+					<when expression="#[vars.Cvault==true]">
+						<db:delete doc:name="Delete secrets" doc:id="5d5c9b30-398e-4209-86a6-30ea5cf99af5" config-ref="Database_Config">
+					<db:sql><![CDATA[delete from secret where "vaultid"=:vaultid;]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	vaultid:vars.token.uri
+}]]]></db:input-parameters>
+				</db:delete>
+						<logger level="INFO" doc:name="secrets deleted" doc:id="7f0aa924-61c4-4a40-8c03-a857b56bb77a" />
+						<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  message: "secrets deleted"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+					</when>
+					<otherwise>
+						<raise-error doc:name="Raise error" doc:id="a6efa274-374f-4f87-adc1-30d600db8074" type="INVALID:ACCESS" description="Use a valid token, you don't have acces to this vault"/>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error when token is invalid " doc:id="02af052f-2558-44a6-bbe1-7208f89c81da" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="share-secretsFlow" doc:id="155646c6-780e-4503-b2e8-1a2d2b3d7ffe">
+		<ee:transform doc:name="Transform Message" doc:id="9b327755-a2bb-4d9b-86b6-9d670359c889">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="token"><![CDATA[ {
+ 	"uri": attributes.uriParams.'vault-id'
+ 	
+ 	}]]></ee:set-variable>
+				<ee:set-variable variableName="var1"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<db:select doc:name="Select" doc:id="65e22a70-f6e4-4432-8d95-9c3f8c563c99" config-ref="Database_Config">
+			<db:sql><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="e2242e47-c9c7-4edd-a2a2-7ce21b09c55d" variableName="check"/>
+		<db:select doc:name="Select" doc:id="f9d4cf49-c219-461f-87f0-422bd8efd6c1" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="81eb4196-4b4b-4236-a845-b1f3751bcf93" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.token.uri]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="5f275fa4-e3fe-4056-9d63-c65fabea6e1d">
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="6f5e6bd8-2b3d-438d-b84b-e554c303a67a">
+					<when expression="#[vars.Cvault==true]">
+						<db:select doc:name="Select" doc:id="aee17542-4268-4f5d-8f02-557c50c977be" config-ref="Database_Config">
+					<db:sql><![CDATA[SELECT secrets FROM secret WHERE vaultid = :vaultid  AND category = :category;
+]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+	vaultid: vars.token.uri,
+	category: vars.var1.category
+}]]]></db:input-parameters>
+				</db:select>
+						<ee:transform doc:name="Transform Message" doc:id="73caf508-194f-47eb-8c9c-6eea6caaa69f">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="var2"><![CDATA[%dw 2.0
+output application/json
+import * from dw::core::Binaries
+---
+{
+	
+ "vaultid": vars.token.uri , 
+ "category": vars.var1.category,
+ "secrets": read(fromBase64(payload[0].secrets),'application/json')
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+						<email:send doc:name="Send" doc:id="693aef7c-8e16-4965-8c77-5b53d52e7e26" fromAddress="praneeshsrp001@gmail.com" config-ref="Email_SMTP" subject="Share secrets">
+					<email:to-addresses>
+						<email:to-address value="#[vars.var1.email]" />
+					</email:to-addresses>
+					<email:body contentType="text/plain">
+				<email:content><![CDATA[#[%dw 2.0
+output text/plain
+---
+"vaultid=" ++ vars.var2.vaultid ++ ", " 
+++ "category=" ++ vars.var2.category ++ ", " 
+++ "secrets : " 
+++ ((vars.var2.secrets default {}) 
+      pluck ((value, key) -> key ++ ":" ++ value) 
+      joinBy ", ")]]]></email:content>
+			</email:body>
+		</email:send>
+						<ee:transform doc:name="Transform Message" doc:id="52ab9e2a-4be8-43e2-b2f5-0ceebb9eedc4">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"message":"secrets sent sucessfully " ++ vars.var1.email
+	}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+					</when>
+					<otherwise>
+						<raise-error doc:name="Raise error" doc:id="12797fdd-1c6c-4bfc-9176-69e381828fa2" type="INVALID:ACCESS" description="Use a valid vaultid, you don't have acces to this vault"/>
+					</otherwise>
+				</choice>
+			
+</when>
+			<otherwise>
+				<raise-error doc:name="Raise error" doc:id="6d5313a6-28b3-43cd-adf9-2a6c0174e8fe" type="INVALID:TOKEN" description="invalid token" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="assign_accessFlow" doc:id="0eff1c16-71ea-40a4-9a0b-6739e9d29422" >
+		<ee:transform doc:name="Transform Message" doc:id="bc29e42d-a3e3-4fb1-ac09-771bce341858" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="var1" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="token" ><![CDATA[ {
+ 	"uri": attributes.uriParams.'vault-id'
+ 	
+ 	}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<db:select doc:name="Select" doc:id="3e177262-9b70-4fe4-ac68-7c08ba59e02a" config-ref="Database_Config">
+			<db:sql ><![CDATA[select tokenid,username from token where tokenid=:tokenid;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	tokenid: attributes.headers.key
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="29628527-e936-480f-87af-d5cbe5118788" variableName="check"/>
+		<db:select doc:name="Select" doc:id="d35fa740-f0f3-4ea5-9c0d-352f956aa97d" config-ref="Database_Config">
+			<db:sql ><![CDATA[select vaultid from vault where username=:username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0]
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="5cfa86e4-737a-4b4e-90bd-004ea633c584" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.vaultid contains vars.var1.vaultid]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="d539d133-683b-4fd6-9867-7604e36e89ff" >
+			<when expression="#[!isEmpty(vars.check.tokenid[0])]">
+				<choice doc:name="Choice" doc:id="72afd4ab-18ed-4412-8610-4d18ea04240a" >
+					<when expression="#[vars.Cvault==true]">
+						<db:insert doc:name="Insert" doc:id="2dfe9dbd-1657-43ed-a8ab-614b40a02b68" config-ref="Database_Config">
+							<db:sql ><![CDATA[insert into access(username,req_username,access_type,vaultid)values(:username,:req_username,:access_type,:vaultid)]]></db:sql>
+							<db:input-parameters ><![CDATA[#[{
+	username: vars.check.username[0],
+	req_username: vars.var1.req_username,
+	access_type: vars.var1.access_type,
+	vaultid: vars.var1.vaultid
+}]]]></db:input-parameters>
+						</db:insert>
+						<ee:transform doc:name="Transform Message" doc:id="11d1594b-81ec-4295-aaad-352538c9b7d4">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  message: "access granted"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+					</when>
+					<otherwise >
+						<raise-error doc:name="Raise error" doc:id="db31a626-e7cb-423d-93c7-02a881542a3a" type="INVALID:ACCESS" description="Use a valid vaultid, you don't have acces to this vault"/>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error" doc:id="630e005e-1340-4b57-91fa-2cbe620a643b" type="INVALID:TOKEN" description="invalid token"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="read_accessFlow" doc:id="5bb48785-b2e1-407a-be8e-c518e32ff84a" >
+		<ee:transform doc:name="Transform Message" doc:id="9031c843-fcdc-4b89-9887-6fab1e153faf" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="var1" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<db:select doc:name="Select" doc:id="6441a8a8-6fee-4eb5-a81a-e40e75b5c9ab" config-ref="Database_Config">
+			<db:sql ><![CDATA[select req_username,access_type from access where username=:username]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.var1.username
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="c686cec1-0db3-4221-a56d-40a1ca267240" variableName="check"/>
+		<db:select doc:name="Select" doc:id="fc4b3aa4-2fb9-47da-9de3-3d2d29014e0e" config-ref="Database_Config">
+			<db:sql ><![CDATA[select access_type from access where req_username=:req_username;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	req_username: vars.var1.req_username
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="2944a178-73cd-4c9e-b47d-abcad2bbef47" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="Cvault" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="e2a084ad-fe4c-422e-aea4-cd9b1ab963df" >
+			<when expression="#[vars.check.req_username contains vars.var1.req_username]">
+				<choice doc:name="Choice" doc:id="a90b46df-59fd-420d-b201-15f51e0c8bff" >
+					<when expression='#[vars.Cvault.access_type contains"write"]'>
+						<db:select doc:name="Select" doc:id="8a821115-ed04-4f3a-a4e1-67e983a2ba46" config-ref="Database_Config">
+							<db:sql ><![CDATA[select category,secrets from secret where vaultid=:vaultid;]]></db:sql>
+							<db:input-parameters ><![CDATA[#[{
+	vaultid: vars.var1.vaultid
+}]]]></db:input-parameters>
+						</db:select>
+						<ee:transform doc:name="Transform Message" doc:id="78fd1b54-e78b-4df9-a440-734fc597d25d" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</when>
+					<otherwise >
+						<raise-error doc:name="Raise error" doc:id="be5e678c-e7d8-4ec6-b684-53cc74e6a714" type="INVALID:ACCESS" description="You have only read access"/>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error" doc:id="c2f68919-a4ea-4fc3-8fa3-3873f3b812fc" type="INVALID:ACCESS" description="You don't have any access"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="write_accessFlow" doc:id="6ad0bd76-481a-415f-bbc3-f1a025cd2360" >
+		<ee:transform doc:name="Transform Message" doc:id="59661a57-b3d1-4b6e-aa0e-9c744fc72fd2" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="var1" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="var2" ><![CDATA[%dw 2.0
+import * from dw::core::Binaries
+output application/json
+---
+{
+	
+"secrets": toBase64(write(payload.secrets,"application/json")) as String
+
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<db:select doc:name="Select" doc:id="d556295b-d0cb-4ed6-9271-37d8b3f742dc" config-ref="Database_Config">
+			<db:sql ><![CDATA[select req_username,access_type from access where username=:username]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	username: vars.var1.username
+}]]]></db:input-parameters>
+		</db:select>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="fae9c93b-4842-4ea7-9367-30476dd5f654" variableName="check"/>
+		<choice doc:name="Choice" doc:id="26568624-36a8-4754-b2be-7363f1526dd8" >
+			<when expression="#[vars.check.req_username contains vars.var1.req_username]">
+				<db:update doc:name="Update" doc:id="ae33b50a-fb17-49c1-8b43-e319603f5512" config-ref="Database_Config">
+							<db:sql><![CDATA[update secret set "category"=:category,"secrets"=:secrets where "vaultid"=:vaultid;]]></db:sql>
+							<db:input-parameters><![CDATA[#[{
+	category:vars.var1.category,
+	secrets:vars.var2.secrets,
+	vaultid:vars.var1.vaultid
+}]]]></db:input-parameters>
+						</db:update>
+				<ee:transform doc:name="Transform Message" doc:id="c756d3c3-b626-4322-a763-9ade03918703">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  message: "secrets updated"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error" doc:id="688d1643-c296-4c3e-ae86-133c1ca82c2c" type="INVALID:ACCESS" description="You don't have any access"/>
+			</otherwise>
+		</choice>
+	</sub-flow>
+	
+	
+</mule>

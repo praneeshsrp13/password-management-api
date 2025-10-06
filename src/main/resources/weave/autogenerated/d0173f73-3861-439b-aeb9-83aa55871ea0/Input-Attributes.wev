@@ -1,0 +1,23 @@
+%dw 2.0
+
+type auto_d0173f73_3861_439b_aeb9_83aa55871ea0_Input_Attributes = {|
+  clientCertificate?: {|
+    publicKey?: {|  |}, 
+    "type"?: String, 
+    encoded?: Binary
+  |}, 
+  headers: {|  |}, 
+  listenerPath: String, 
+  method: String, 
+  queryParams: {|  |}, 
+  queryString: String, 
+  relativePath: String, 
+  remoteAddress: String, 
+  requestPath: String, 
+  requestUri: String, 
+  scheme: String, 
+  uriParams: {| "vault-id": String |}, 
+  version: String, 
+  localAddress: String
+|}
+

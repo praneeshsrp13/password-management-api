@@ -1,0 +1,8 @@
+%dw 2.0
+
+type auto_b6972f1f_3623_4e55_9c43_997b759dc243_Input_Payload = {
+  "vault-id": String, 
+  "vault-name": String, 
+  _?: Any
+}
+
